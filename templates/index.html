@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CareBridge Hospital | Smart Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="stick">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">+</span>
+        <div><strong>CareBridge Hospital</strong><small data-i18n="sub">Smart patient assistant</small></div>
+      </div>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="en">English</button>
+        <button type="button" data-lang="mr">मराठी</button>
+        <button type="button" data-lang="hi">हिंदी</button>
+      </div>
+      <a class="sos" id="sos" href="#emergency" data-i18n="sos">Emergency help</a>
+    </header>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="departments" class="active" data-i18n="tab_departments">Departments</button>
+      <button role="tab" data-tab="doctors" data-i18n="tab_doctors">Teachers</button>
+      <button role="tab" data-tab="wards" data-i18n="tab_wards">Wards</button>
+      <button role="tab" data-tab="book" data-i18n="tab_book">Book</button>
+      <button role="tab" data-tab="resources" data-i18n="tab_resources">Blood &amp; Beds</button>
+      <button role="tab" data-tab="explain" data-i18n="tab_explain">Explain Rx</button>
+      <button role="tab" data-tab="emergency" data-i18n="tab_emergency">Emergency</button>
+      <a class="tablink" href="/watch" data-i18n="watch_link">Smartwatch SOS demo</a>
+    </nav>
+    <div id="queueBar" class="queue" aria-live="polite"></div>
+  </div>
+
+  <main>
+    <section id="departments" class="panel active">
+      <h1 data-i18n="h_departments">Find the right department</h1>
+      <input type="search" id="deptSearch" data-i18n-ph="search_ph" aria-label="Search">
+      <ul id="deptList" class="rows"></ul>
+    </section>
+
+    <section id="doctors" class="panel">
+      <h1 data-i18n="h_doctors">Our teachers</h1>
+      <label class="field"><span data-i18n="lbl_dept">Department</span>
+        <select id="doctorFilter"></select></label>
+      <div id="doctorList" class="grid"></div>
+    </section>
+
+    <section id="wards" class="panel">
+      <h1 data-i18n="h_wards">Ward information</h1>
+      <p class="note" data-i18n="wards_note"></p>
+      <div id="wardList" class="grid"></div>
+    </section>
+
+    <section id="book" class="panel">
+      <h1 data-i18n="h_book">Book an appointment</h1>
+      <form id="bookForm" novalidate>
+        <label class="field"><span data-i18n="lbl_doctor">Teacher</span><select id="bookDoctor" required></select></label>
+        <label class="field"><span data-i18n="lbl_date">Date</span>
+          <input type="date" id="bookDate" min="{{ today }}" value="{{ today }}" required></label>
+        <div class="field"><span data-i18n="lbl_slot">Time slot</span>
+          <div id="slots" class="slots" role="radiogroup"></div></div>
+        <label class="field"><span data-i18n="lbl_name">Student name</span><input id="bookName" autocomplete="name" required></label>
+        <label class="field"><span data-i18n="lbl_phone">Phone number</span><input id="bookPhone" type="tel" autocomplete="tel" required></label>
+        <label class="field"><span data-i18n="lbl_reason">Message / reason (optional)</span><textarea id="bookReason" rows="2" maxlength="300"></textarea></label>
+        <button type="submit" class="btn" data-i18n="btn_confirm">Confirm appointment</button>
+        <p id="bookMsg" class="msg err" role="status" aria-live="polite"></p>
+      </form>
+      <div id="bookDone" class="done" hidden></div>
+    </section>
+
+    <section id="resources" class="panel">
+      <h1 data-i18n="h_resources">Live beds &amp; blood bank</h1>
+      <div id="bedSummary" class="grid"></div>
+      <h2 class="sub" data-i18n="h_blood">Blood bank stock</h2>
+      <div id="bloodGrid" class="bloodgrid"></div>
+      <p id="bloodCall"></p>
+    </section>
+
+    <section id="explain" class="panel">
+      <h1 data-i18n="h_explain">Prescription explainer</h1>
+      <p class="note" data-i18n="explain_note"></p>
+      <form id="explainForm">
+        <textarea id="explainText" rows="5" data-i18n-ph="explain_ph" aria-label="Prescription text"></textarea>
+        <label class="field"><span data-i18n="explain_file">Or upload a photo (needs OCR on the server)</span><input type="file" id="explainFile" accept="image/*"></label>
+        <button type="submit" class="btn" data-i18n="explain_btn">Explain</button>
+      </form>
+      <div id="explainOut"></div>
+    </section>
+
+    <section id="emergency" class="panel">
+      <h1 data-i18n="h_emergency">Emergency contacts</h1>
+      <p class="note" data-i18n="emergency_note"></p>
+      <ul id="emergencyList" class="rows"></ul>
+    </section>
+  </main>
+
+  <button id="chatToggle" class="chat-toggle" aria-expanded="false" aria-controls="chat" data-i18n="chat_open">Ask assistant</button>
+  <aside id="chat" class="chat" hidden aria-label="Chat">
+    <div class="chat-head"><strong data-i18n="chat_title">Patient assistant</strong><button id="chatClose" aria-label="Close">&times;</button></div>
+    <div id="chatLog" class="chat-log" aria-live="polite"></div>
+    <div id="chatChips" class="chips"></div>
+    <form id="chatForm" class="chat-form">
+      <input id="chatInput" data-i18n-ph="chat_ph" autocomplete="off" maxlength="300" aria-label="Question">
+      <button class="btn" type="submit" data-i18n="chat_send">Send</button>
+    </form>
+    <small class="disclaimer" data-i18n="chat_disc"></small>
+  </aside>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

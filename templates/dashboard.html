@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CareBridge | Doctor Live Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800">
+<div class="sticky top-0 z-20 shadow">
+  <header class="bg-teal-900 text-white px-4 py-3 flex flex-wrap items-center gap-3">
+    <div><h1 class="font-bold text-lg">CareBridge &middot; Doctor Live Dashboard</h1><p id="live" class="text-xs text-teal-200">Connecting...</p></div>
+    <div class="ml-auto flex flex-wrap gap-2 text-sm font-semibold">
+      <button id="soundBtn" class="rounded-lg bg-white/15 px-3 py-2 hover:bg-white/25">&#128276; Enable alert sound</button>
+      <button data-dl="appointments" class="rounded-lg bg-white px-3 py-2 text-teal-900 hover:bg-teal-50">&#11015; Bookings CSV</button>
+      <button data-dl="sos" class="rounded-lg bg-white px-3 py-2 text-teal-900 hover:bg-teal-50">&#11015; SOS log CSV</button>
+    </div>
+  </header>
+  <a id="sosBanner" href="#sosPanel" class="hidden block animate-pulse bg-red-600 px-4 py-3 text-center text-lg font-extrabold tracking-wide text-white"></a>
+</div>
+
+<main class="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-3">
+  <section class="grid grid-cols-2 gap-3 lg:col-span-3 lg:grid-cols-4">
+    <div class="rounded-xl bg-white p-4 shadow-sm"><p class="text-xs uppercase text-slate-500">Total bookings</p><p id="sTotal" class="text-3xl font-bold text-teal-800">0</p></div>
+    <div class="rounded-xl bg-white p-4 shadow-sm"><p class="text-xs uppercase text-slate-500">For today</p><p id="sToday" class="text-3xl font-bold text-teal-800">0</p></div>
+    <div class="rounded-xl bg-white p-4 shadow-sm"><p class="text-xs uppercase text-slate-500">Active SOS</p><p id="sSos" class="text-3xl font-bold text-red-600">0</p></div>
+    <div class="rounded-xl bg-white p-4 shadow-sm"><p class="text-xs uppercase text-slate-500">Now serving</p><p id="sNow" class="text-3xl font-bold text-teal-800">#-</p></div>
+  </section>
+
+  <div class="space-y-4 lg:col-span-2">
+    <section id="sosPanel" class="rounded-xl bg-white p-4 shadow-sm">
+      <h2 class="mb-2 font-bold text-red-700">&#128680; Smartwatch SOS alerts</h2>
+      <div id="sosList" class="space-y-3"></div>
+      <p id="sosEmpty" class="text-sm text-slate-500">No SOS alerts. Trigger one from the <a class="underline" href="/watch" target="_blank">watch simulator</a>.</p>
+    </section>
+
+    <section class="rounded-xl bg-white p-4 shadow-sm">
+      <div class="mb-3 flex flex-wrap items-center gap-3">
+        <h2 class="font-bold">Live bookings</h2>
+        <select id="filter" class="ml-auto rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="">All teachers</option></select>
+      </div>
+      <div id="list" class="space-y-2"></div>
+      <p id="empty" class="text-sm text-slate-500">No bookings yet. New ones appear here automatically.</p>
+    </section>
+  </div>
+
+  <aside class="space-y-4">
+    <section class="rounded-xl bg-white p-4 shadow-sm">
+      <h2 class="mb-2 font-bold">Live queue control</h2>
+      <p class="text-sm text-slate-500"><span id="qWait">0</span> waiting &middot; about <span id="qMin">0</span> min</p>
+      <div class="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
+        <button data-q="next" class="rounded-lg bg-teal-700 px-4 py-2 text-white hover:bg-teal-800">Call next token</button>
+        <button data-q="reset" class="rounded-lg bg-slate-200 px-3 py-2 hover:bg-slate-300">Reset</button>
+      </div>
+      <div class="mt-3 flex gap-2 text-sm">
+        <input id="qSet" type="number" min="0" placeholder="Token #" class="w-24 rounded-lg border border-slate-300 px-2 py-1">
+        <button data-q="set" class="rounded-lg bg-slate-200 px-3 py-1 font-semibold hover:bg-slate-300">Set</button>
+        <input id="qAvg" type="number" min="1" max="120" placeholder="min/patient" class="w-28 rounded-lg border border-slate-300 px-2 py-1">
+        <button data-q="avg" class="rounded-lg bg-slate-200 px-3 py-1 font-semibold hover:bg-slate-300">Save</button>
+      </div>
+    </section>
+
+    <section class="rounded-xl bg-white p-4 shadow-sm">
+      <h2 class="mb-2 font-bold">Analytics</h2>
+      <p class="mb-1 text-xs uppercase text-slate-500">Bookings per teacher</p><div id="byTeacher" class="space-y-1"></div>
+      <p class="mb-1 mt-3 text-xs uppercase text-slate-500">Last 7 days</p><div id="byDay" class="space-y-1"></div>
+    </section>
+
+    <section class="rounded-xl bg-white p-4 shadow-sm">
+      <h2 class="mb-2 font-bold">Update beds &amp; blood stock</h2>
+      <div id="wardEdit" class="divide-y text-sm"></div>
+      <div id="bloodEdit" class="mt-3 grid grid-cols-2 gap-2 text-sm"></div>
+    </section>
+  </aside>
+</main>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let pin = sessionStorage.getItem("pin") || "", after = 0, all = [], first = true, dirty = true, hlUntil = 0, busy = false;
+let soundOn = false, audio = null, sos = [], known = new Set(), wards = [], blood = [];
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, cache: "no-store", headers: { "X-Pin": pin, ...(opts.body ? { "Content-Type": "application/json" } : {}) } });
+  if (r.status === 401) { pin = prompt("Enter dashboard PIN") || ""; sessionStorage.setItem("pin", pin); throw new Error("auth"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Request failed");
+  return d;
+}
+const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
+const wa = (i) => `https://wa.me/91${String(i.teacher_phone).replace(/\D/g, "").slice(-10)}?text=` + encodeURIComponent(
+  `Hello ${i.teacher}, new ${i.priority ? "EMERGENCY " : ""}appointment.\nToken #${i.token_no}\nStudent: ${i.patient_name}\nPhone: ${i.phone}\nDate: ${i.date}, Slot: ${i.time}` + (i.reason ? `\nMessage: ${i.reason}` : ""));
+
+/* ---- sound: browsers only allow audio after a click, hence the button ---- */
+function chime() {
+  if (!soundOn) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    [880, 660, 880].forEach((f, k) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + k * 0.22;
+      o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+      g.gain.setValueAtTime(0.25, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.2); o.start(t0); o.stop(t0 + 0.2);
+    });
+  } catch (e) { /* no audio */ }
+}
+$("#soundBtn").addEventListener("click", () => { soundOn = true; $("#soundBtn").textContent = "\uD83D\uDD14 Sound on"; chime(); });
+setInterval(() => { if (sos.some((s) => s.status === "active")) chime(); }, 3000);
+let flip = false;
+setInterval(() => { const n = sos.filter((s) => s.status === "active").length; document.title = n && (flip = !flip) ? "\uD83D\uDEA8 SOS ALERT" : "CareBridge | Doctor Live Dashboard"; }, 800);
+
+/* ---- renderers ---- */
+function renderSos() {
+  const active = sos.filter((s) => s.status === "active");
+  const b = $("#sosBanner");
+  b.classList.toggle("hidden", !active.length);
+  b.textContent = active.length ? `\uD83D\uDEA8 EMERGENCY SOS: ${active.map((s) => s.patient_name).join(", ")} (${active.length} active)` : "";
+  $("#sSos").textContent = active.length;
+  $("#sosEmpty").hidden = sos.length > 0;
+  $("#sosList").innerHTML = sos.map((s) => {
+    const live = s.status === "active";
+    return `<article class="rounded-lg border-l-8 ${live ? "border-red-600 bg-red-50" : s.status === "acknowledged" ? "border-amber-500 bg-amber-50" : "border-slate-300 bg-slate-50"} p-3">
+      <div class="flex flex-wrap items-center gap-2"><b>${esc(s.patient_name)}</b>
+        <span class="rounded bg-red-600 px-2 text-xs font-bold text-white">${esc(s.severity)}</span>
+        <span class="rounded bg-slate-200 px-2 text-xs font-semibold">${esc(s.status)}</span>
+        <span class="ml-auto text-xs text-slate-500">${esc(s.created_at)} UTC</span></div>
+      <p class="text-sm">&#10084; ${esc(s.bpm)} BPM &middot; Fall: ${s.fall ? "yes" : "no"} &middot; Token #${esc(s.token_no)} &middot; ${esc(s.doctor)} &middot; ${s.ambulance ? esc(s.ambulance) + " (ETA " + esc(s.eta_min) + " min)" : "no ambulance free"}</p>
+      <p class="text-sm">Phone: <a class="underline" href="tel:${esc(s.phone)}">${esc(s.phone || "-")}</a>
+        ${s.lat != null ? ` &middot; <a class="underline" target="_blank" rel="noopener" href="https://maps.google.com/?q=${esc(s.lat)},${esc(s.lng)}">Open location</a>` : ""}</p>
+      <pre class="mt-2 whitespace-pre-wrap rounded bg-white p-2 text-xs">${esc(s.summary)}</pre>
+      ${s.status !== "resolved" ? `<div class="mt-2 flex gap-2 text-sm font-semibold">
+        ${live ? `<button data-sos="${s.id}" data-st="acknowledged" class="rounded bg-amber-500 px-3 py-1 text-white">Acknowledge</button>` : ""}
+        <button data-sos="${s.id}" data-st="resolved" class="rounded bg-teal-700 px-3 py-1 text-white">Resolve</button></div>` : ""}</article>`;
+  }).join("");
+}
+function renderBookings() {
+  const f = $("#filter").value, now = Date.now(), list = all.filter((i) => !f || i.teacher === f);
+  $("#empty").hidden = list.length > 0;
+  $("#list").innerHTML = list.slice(0, 100).map((i) => `<article class="rounded-lg border-l-8 p-3 transition-colors ${i.priority ? "border-red-600 bg-red-50" : now - i.at < 8000 ? "border-yellow-400 bg-yellow-50" : "border-slate-200 bg-white"}">
+    <div class="flex flex-wrap items-center gap-2"><span class="rounded bg-teal-800 px-2 text-sm font-bold text-white">#${esc(i.token_no ?? "-")}</span>
+      <b>${esc(i.patient_name)}</b> &rarr; ${esc(i.teacher)} ${i.priority ? '<span class="rounded bg-red-600 px-2 text-xs font-bold text-white">EMERGENCY</span>' : ""}</div>
+    <p class="text-sm text-slate-600">${esc(i.date)} at ${esc(i.time)} &middot; <a class="underline" href="tel:${esc(i.phone)}">${esc(i.phone)}</a></p>
+    <p class="text-sm text-slate-500">${i.reason ? "Message: " + esc(i.reason) : "No message"}</p>
+    <a class="mt-1 inline-block rounded bg-green-600 px-3 py-1 text-sm font-semibold text-white hover:bg-green-700" target="_blank" rel="noopener" href="${wa(i)}">Send Direct WhatsApp Alert to Sir</a></article>`).join("");
+}
+function renderQueue(q) {
+  $("#sNow").textContent = "#" + (q.now_serving || "-");
+  $("#qWait").textContent = q.waiting; $("#qMin").textContent = q.waiting * q.avg_minutes;
+}
+const bars = (el, data, label, key) => {
+  const mx = Math.max(1, ...data.map((d) => d.n));
+  el.innerHTML = data.length ? data.map((d) => `<div class="flex items-center gap-2 text-xs"><span class="w-28 truncate">${esc(d[label])}</span>
+    <div class="h-3 flex-1 rounded bg-slate-100"><div class="h-3 rounded bg-teal-600" style="width:${(d.n / mx) * 100}%"></div></div><b>${d.n}</b></div>`).join("") : '<p class="text-xs text-slate-400">No data yet</p>';
+};
+function renderRes() {
+  $("#wardEdit").innerHTML = wards.map((w) => `<div class="flex items-center justify-between py-1.5"><span>${esc(w.name)}</span><span class="flex items-center gap-2">
+    <button data-w="${w.id}" data-v="${w.available_beds - 1}" class="h-7 w-7 rounded bg-slate-200 font-bold">&minus;</button><b class="w-12 text-center">${w.available_beds}/${w.total_beds}</b>
+    <button data-w="${w.id}" data-v="${w.available_beds + 1}" class="h-7 w-7 rounded bg-slate-200 font-bold">+</button></span></div>`).join("");
+  $("#bloodEdit").innerHTML = blood.map((b) => `<div class="flex items-center justify-between rounded bg-slate-50 px-2 py-1"><b>${esc(b.grp)}</b><span class="flex items-center gap-1">
+    <button data-b="${esc(b.grp)}" data-v="${b.units - 1}" class="h-6 w-6 rounded bg-slate-200 font-bold">&minus;</button><span class="w-7 text-center">${b.units}</span>
+    <button data-b="${esc(b.grp)}" data-v="${b.units + 1}" class="h-6 w-6 rounded bg-slate-200 font-bold">+</button></span></div>`).join("");
+}
+
+/* ---- polling: 3 s fast (new bookings, SOS, queue), 10 s slow (analytics, beds/blood) ---- */
+async function poll() {
+  if (document.hidden || busy) return;
+  busy = true;
+  try {
+    const d = await api("/api/dashboard?after=" + after);
+    $("#sTotal").textContent = d.total; renderQueue(d.queue);
+    if (d.items.length) {
+      after = d.items[d.items.length - 1].id;
+      d.items.forEach((i) => { i.at = first ? 0 : Date.now(); });
+      if (!first) hlUntil = Date.now() + 8000;
+      all = d.items.reverse().concat(all); dirty = true;
+    }
+    if (d.items.length < 500) first = false;
+    const fresh = d.sos.filter((s) => s.status === "active" && !known.has(s.id));
+    d.sos.forEach((s) => known.add(s.id));
+    const changed = JSON.stringify(d.sos.map((s) => [s.id, s.status])) !== JSON.stringify(sos.map((s) => [s.id, s.status]));
+    sos = d.sos; if (changed) renderSos();
+    if (fresh.length) chime();
+    if (dirty || Date.now() < hlUntil + 3500) { renderBookings(); dirty = false; }
+    $("#live").textContent = "Live \u25CF " + new Date().toLocaleTimeString();
+  } catch (e) { if (e.message !== "auth") $("#live").textContent = "Reconnecting..."; }
+  finally { busy = false; }
+}
+async function slow() {
+  if (document.hidden) return;
+  try {
+    const a = await api("/api/analytics");
+    $("#sToday").textContent = a.today; bars($("#byTeacher"), a.by_teacher, "name"); bars($("#byDay"), a.by_day, "day");
+    const r = await fetch("/api/resources", { cache: "no-store" }).then((x) => x.json()); wards = r.wards; blood = r.blood; renderRes();
+  } catch (e) { /* retry next tick */ }
+}
+
+/* ---- actions ---- */
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  try {
+    if (t.dataset.q) {
+      const v = t.dataset.q === "set" ? $("#qSet").value : t.dataset.q === "avg" ? $("#qAvg").value : undefined;
+      renderQueue(await post("/api/queue", { action: t.dataset.q, value: v }));
+    } else if (t.dataset.sos) { await post(`/api/sos/${t.dataset.sos}/status`, { status: t.dataset.st }); await poll(); }
+    else if (t.dataset.w) { await post("/api/admin/ward", { id: t.dataset.w, available_beds: Number(t.dataset.v) }); await slow(); }
+    else if (t.dataset.b) { await post("/api/admin/blood", { grp: t.dataset.b, units: Number(t.dataset.v) }); await slow(); }
+    else if (t.dataset.dl) {
+      const r = await fetch("/api/export-csv?kind=" + t.dataset.dl, { headers: { "X-Pin": pin } });
+      if (!r.ok) return alert("Export failed. Check the PIN.");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = `carebridge_${t.dataset.dl}.csv`; a.click(); URL.revokeObjectURL(a.href);
+    }
+  } catch (err) { if (err.message !== "auth") alert(err.message); }
+});
+$("#filter").addEventListener("change", renderBookings);
+fetch("/api/bootstrap").then((r) => r.json()).then((b) => { $("#filter").insertAdjacentHTML("beforeend", b.doctors.map((d) => `<option>${esc(d.name)}</option>`).join("")); });
+poll(); slow(); setInterval(poll, 3000); setInterval(slow, 10000);
+</script>
+</body>
+</html>

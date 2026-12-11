@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CareBridge Watch | Auto-SOS simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>@keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}} .beat{animation:beat 1s infinite}</style>
+</head>
+<body class="min-h-screen bg-slate-900 p-4 text-white">
+<div class="mx-auto flex max-w-4xl flex-col items-center justify-center gap-8 lg:flex-row lg:items-start">
+
+  <section class="flex flex-col items-center">
+    <div class="relative h-[22rem] w-72 overflow-hidden rounded-[3rem] border-8 border-slate-600 bg-black shadow-2xl">
+      <div class="p-5 text-center">
+        <p id="clock" class="text-sm text-slate-400">--:--</p>
+        <div class="mt-2 flex items-center justify-center gap-2"><span id="heart" class="beat text-3xl text-red-500">&#10084;</span>
+          <span id="bpm" class="text-6xl font-bold tabular-nums">72</span></div>
+        <p class="text-xs text-slate-400">BPM</p>
+        <svg viewBox="0 0 200 60" class="mt-2 h-16 w-full"><polyline id="graph" fill="none" stroke="#34d399" stroke-width="2" points=""/></svg>
+        <p id="status" class="mt-1 rounded-full bg-emerald-900 px-3 py-1 text-sm font-semibold text-emerald-300">Monitoring: normal</p>
+        <p id="fallTag" class="mt-1 hidden text-sm font-bold text-amber-400">&#9888; Fall detected</p>
+      </div>
+      <div id="alarm" class="absolute inset-0 hidden flex-col items-center justify-center bg-red-700 p-4 text-center">
+        <p class="animate-pulse text-sm font-bold uppercase">Possible emergency</p>
+        <p id="why" class="text-xs"></p>
+        <p class="mt-2 text-xs">Sending SOS in</p><p id="count" class="text-7xl font-extrabold tabular-nums">15</p>
+        <button id="okBtn" class="mt-3 w-full rounded-full bg-white py-3 text-lg font-bold text-red-700">I'm OK &middot; Cancel</button>
+      </div>
+      <div id="sent" class="absolute inset-0 hidden flex-col items-center justify-center overflow-y-auto bg-slate-900 p-4 text-center text-sm">
+        <p class="text-lg font-bold text-emerald-400" id="sentTitle">SOS sent</p><div id="sentBody" class="mt-2 space-y-1"></div>
+        <button id="resetBtn" class="mt-3 rounded-full bg-white/20 px-4 py-2 text-xs font-semibold">Reset demo</button>
+      </div>
+    </div>
+    <p class="mt-3 max-w-xs text-center text-xs text-slate-400">Simulator only. Auto-SOS triggers on BPM &gt; 140, BPM &lt; 45, or a sudden fall, then waits 15 s for you to cancel.</p>
+  </section>
+
+  <section class="w-full max-w-md space-y-4 rounded-2xl bg-slate-800 p-5">
+    <h1 class="text-lg font-bold">Smartwatch simulator</h1>
+    <div class="grid grid-cols-2 gap-2 text-sm">
+      <input id="pName" placeholder="Patient name" value="Demo Patient" class="rounded-lg bg-slate-700 px-3 py-2">
+      <input id="pPhone" placeholder="Phone" value="9000000000" class="rounded-lg bg-slate-700 px-3 py-2">
+      <input id="lat" placeholder="Latitude" class="rounded-lg bg-slate-700 px-3 py-2"><input id="lng" placeholder="Longitude" class="rounded-lg bg-slate-700 px-3 py-2">
+    </div>
+    <p id="locNote" class="text-xs text-slate-400"></p>
+    <div class="grid grid-cols-2 gap-2 text-sm font-bold">
+      <button data-sim="heart" class="rounded-lg bg-red-600 px-3 py-3 hover:bg-red-500">&#10084; Simulate heart attack</button>
+      <button data-sim="faint" class="rounded-lg bg-purple-600 px-3 py-3 hover:bg-purple-500">&#128565; Simulate fainting</button>
+      <button data-sim="fall" class="rounded-lg bg-amber-600 px-3 py-3 hover:bg-amber-500">&#9888; Simulate fall</button>
+      <button data-sim="normal" class="rounded-lg bg-emerald-600 px-3 py-3 hover:bg-emerald-500">Back to normal</button>
+    </div>
+    <label class="block text-xs text-slate-400">Manual heart rate: <b id="slideVal">72</b> BPM
+      <input id="slide" type="range" min="30" max="190" value="72" class="w-full"></label>
+    <div><p class="mb-1 text-xs uppercase text-slate-400">Event log</p><ul id="log" class="max-h-32 space-y-1 overflow-y-auto text-xs text-slate-300"></ul></div>
+    <a href="/dashboard" target="_blank" class="block text-center text-sm text-teal-300 underline">Open doctor dashboard to watch the alert arrive</a>
+  </section>
+</div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SECONDS = 15;
+let bpm = 72, target = 72, fall = false, counting = false, left = SECONDS, timer = null, sent = false, quietUntil = 0, hist = Array(40).fill(72), audio = null;
+
+const log = (m) => { $("#log").insertAdjacentHTML("afterbegin", `<li>${new Date().toLocaleTimeString()} &middot; ${esc(m)}</li>`); };
+function beep(f = 880) {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = f; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(0.2, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.25); o.start(); o.stop(audio.currentTime + 0.25); } catch (e) { /* no audio */ }
+}
+function reasons() {
+  const r = [];
+  if (bpm > 140) r.push(`BPM ${bpm} is above 140`); if (bpm < 45) r.push(`BPM ${bpm} is below 45`); if (fall) r.push("Sudden fall detected");
+  return r;
+}
+function draw() {
+  $("#bpm").textContent = bpm; $("#slideVal").textContent = bpm; $("#slide").value = bpm;
+  $("#heart").style.animationDuration = (60 / Math.max(bpm, 30)) + "s";
+  $("#graph").setAttribute("points", hist.map((v, i) => `${(i * 200) / 39},${58 - ((v - 30) / 160) * 54}`).join(" "));
+  const bad = reasons().length > 0, el = $("#status");
+  el.textContent = bad ? "ALERT: abnormal vitals" : "Monitoring: normal";
+  el.className = "mt-1 rounded-full px-3 py-1 text-sm font-semibold " + (bad ? "bg-red-900 text-red-300" : "bg-emerald-900 text-emerald-300");
+  $("#fallTag").classList.toggle("hidden", !fall);
+  $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+function tick() {
+  if (sent) return;
+  bpm = Math.max(20, Math.min(220, Math.round(bpm + (target - bpm) * 0.4 + (Math.random() * 3 - 1.5))));
+  hist.push(bpm); hist.shift(); draw();
+  if (!counting && Date.now() > quietUntil && reasons().length) startCountdown();
+}
+function startCountdown() {
+  counting = true; left = SECONDS;
+  $("#why").textContent = reasons().join(" · "); $("#count").textContent = left; $("#alarm").classList.remove("hidden"); $("#alarm").classList.add("flex");
+  log("Emergency countdown started: " + reasons().join("; ")); beep(); navigator.vibrate && navigator.vibrate([400, 150, 400]);
+  timer = setInterval(() => {
+    left -= 1; $("#count").textContent = left; beep(left <= 5 ? 1200 : 880); navigator.vibrate && navigator.vibrate(200);
+    if (left <= 0) { clearInterval(timer); sendSos(); }
+  }, 1000);
+}
+function stopAlarm() { clearInterval(timer); counting = false; $("#alarm").classList.add("hidden"); $("#alarm").classList.remove("flex"); }
+$("#okBtn").addEventListener("click", () => {
+  stopAlarm(); target = 72; fall = false; quietUntil = Date.now() + 10000; log("User pressed 'I'm OK'. SOS cancelled."); draw();
+});
+
+async function sendSos() {
+  stopAlarm(); sent = true; log("No response. Sending SOS...");
+  const box = $("#sent"); box.classList.remove("hidden"); box.classList.add("flex");
+  $("#sentTitle").textContent = "Sending SOS..."; $("#sentBody").textContent = "";
+  try {
+    const res = await fetch("/api/sos-trigger", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: $("#pName").value, phone: $("#pPhone").value, bpm, fall, lat: $("#lat").value, lng: $("#lng").value }) });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "Server error");
+    $("#sentTitle").textContent = "SOS sent \u2714";
+    $("#sentBody").innerHTML = `<p>Severity: <b>${esc(d.severity)}</b></p><p>Emergency token <b>#${esc(d.token_no)}</b></p><p>${esc(d.doctor)} (${esc(d.room)})</p>
+      <p>${d.ambulance ? "Ambulance <b>" + esc(d.ambulance.unit) + "</b> on the way, ETA " + esc(d.ambulance.eta_min) + " min" : "No ambulance free. Call emergency number."}</p>`;
+    log("SOS accepted. Token #" + d.token_no);
+  } catch (e) {
+    $("#sentTitle").textContent = "Could not send"; $("#sentBody").innerHTML = `<p class="text-red-300">${esc(e.message)}</p><button id="retry" class="mt-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900">Retry now</button>`;
+    $("#retry").onclick = sendSos; log("SOS failed: " + e.message);
+  }
+}
+function reset() { sent = false; target = 72; bpm = 72; fall = false; quietUntil = Date.now() + 5000; $("#sent").classList.add("hidden"); $("#sent").classList.remove("flex"); log("Demo reset."); draw(); }
+$("#resetBtn").addEventListener("click", reset);
+
+document.querySelectorAll("[data-sim]").forEach((b) => b.addEventListener("click", () => {
+  beep(440); const k = b.dataset.sim;
+  if (k === "heart") { target = 172; log("Simulating heart attack (BPM rising)"); }
+  if (k === "faint") { target = 38; fall = true; log("Simulating fainting (BPM dropping + fall)"); }
+  if (k === "fall") { fall = true; log("Simulating sudden fall"); }
+  if (k === "normal") { target = 72; fall = false; log("Back to normal"); }
+}));
+$("#slide").addEventListener("input", (e) => { target = bpm = Number(e.target.value); });
+
+/* GPS only works on https or localhost; on a plain-http LAN address we fall back to editable demo coordinates */
+$("#lat").value = "18.5204"; $("#lng").value = "73.8567"; $("#locNote").textContent = "Using demo coordinates (editable).";
+if (navigator.geolocation && window.isSecureContext) {
+  navigator.geolocation.getCurrentPosition((p) => { $("#lat").value = p.coords.latitude.toFixed(5); $("#lng").value = p.coords.longitude.toFixed(5); $("#locNote").textContent = "Live GPS location."; },
+    () => {}, { timeout: 4000 });
+}
+draw(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
